@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cut Plug Charters — Seattle Salmon Fishing</title>
+<meta name="description" content="Seattle's premier fishing charter. Salmon, lingcod and bottom fishing, sightseeing and sea burials on Puget Sound from Shilshole Bay Marina.">
+<!-- Concept redesign for Cut Plug Charters (seattlesalmonfishing.com) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fraunces@5/300.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fraunces@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fraunces@5/300-italic.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter-tight@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter-tight@5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter-tight@5/600.css">
+<style>
+:root{
+  --ink:#03111a; --deep:#06202f; --bone:#f2ece3; --mute:rgba(242,236,227,.62);
+  --salmon:#ff8a65; --salmon2:#ffc2ab; --sea:#8fd3c7; --line:rgba(242,236,227,.13);
+  --serif:'Fraunces',Georgia,'Times New Roman',serif;
+  --sans:'Inter Tight',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --ease:cubic-bezier(.16,1,.3,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:auto}
+body{background:var(--ink);color:var(--bone);font-family:var(--sans);font-size:16px;line-height:1.55;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+::selection{background:var(--salmon);color:var(--ink)}
+@media (hover:hover){body,a,button{cursor:none}}
+
+/* ---------- canvas + overlays ---------- */
+#gl{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;display:block}
+body.no-gl #gl{display:none}
+body.no-gl{background:linear-gradient(180deg,#14294a 0%,#9c7d97 30%,#f6a982 45%,#0a2536 46%,#03111a 100%) fixed}
+.grain{position:fixed;inset:-50%;z-index:60;pointer-events:none;opacity:.07;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation:grain 1s steps(6) infinite}
+@keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-3%,2%)}40%{transform:translate(2%,-4%)}60%{transform:translate(-4%,-1%)}80%{transform:translate(3%,3%)}100%{transform:translate(0,0)}}
+.vignette{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(120% 90% at 50% 45%,transparent 55%,rgba(2,10,16,.65) 100%)}
+.waterline{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;
+  background:linear-gradient(180deg,rgba(190,240,240,.25),rgba(80,170,190,.35));
+  -webkit-backdrop-filter:blur(10px) saturate(1.4);backdrop-filter:blur(10px) saturate(1.4)}
+
+/* ---------- loader ---------- */
+.loader{position:fixed;inset:0;z-index:100;background:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;transition:transform 1.3s var(--ease) .15s}
+.loader.done{transform:translateY(-100%)}
+.loader .mark{font-family:var(--serif);font-weight:300;font-size:clamp(28px,4vw,44px);letter-spacing:.02em}
+.loader .mark em{color:var(--salmon)}
+.loader .bar{width:min(320px,60vw);height:1px;background:var(--line);position:relative;overflow:hidden}
+.loader .bar i{position:absolute;inset:0;background:var(--salmon);transform-origin:left;transform:scaleX(0);transition:transform .3s linear}
+.loader .pct{font-size:11px;letter-spacing:.3em;color:var(--mute)}
+
+/* ---------- cursor ---------- */
+.cur,.cur-ring{position:fixed;top:0;left:0;z-index:90;pointer-events:none;border-radius:50%;mix-blend-mode:difference}
+.cur{width:6px;height:6px;margin:-3px 0 0 -3px;background:#fff}
+.cur-ring{width:38px;height:38px;margin:-19px 0 0 -19px;border:1px solid rgba(255,255,255,.7);transition:width .35s var(--ease),height .35s var(--ease),margin .35s var(--ease),background .35s}
+.cur-ring.hover{width:72px;height:72px;margin:-36px 0 0 -36px;background:rgba(255,255,255,.12)}
+@media (hover:none){.cur,.cur-ring{display:none}}
+
+/* ---------- nav ---------- */
+nav{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;align-items:center;justify-content:space-between;padding:22px clamp(20px,4vw,56px);transition:padding .5s var(--ease),background .5s}
+nav.scrolled{padding-top:14px;padding-bottom:14px;background:rgba(3,17,26,.45);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:12px}
+.logo svg{width:38px;height:20px}
+.logo b{font-family:var(--serif);font-weight:400;font-size:20px;letter-spacing:.06em;display:block;line-height:1}
+.logo small{display:block;font-size:9.5px;letter-spacing:.32em;color:var(--mute);margin-top:4px}
+.nav-links{display:flex;gap:34px;font-size:13px;letter-spacing:.04em}
+.nav-links a{position:relative;color:var(--mute);transition:color .3s}
+.nav-links a:hover{color:var(--bone)}
+.nav-links a::after{content:"";position:absolute;left:0;bottom:-6px;width:100%;height:1px;background:var(--salmon);transform:scaleX(0);transform-origin:right;transition:transform .5s var(--ease)}
+.nav-links a:hover::after{transform:scaleX(1);transform-origin:left}
+.nav-cta{display:flex;align-items:center;gap:22px;font-size:13px}
+.nav-cta .tel{color:var(--mute)}
+@media (max-width:980px){.nav-links,.nav-cta .tel{display:none}}
+
+/* ---------- buttons ---------- */
+.btn{position:relative;display:inline-flex;align-items:center;gap:12px;padding:16px 28px;border-radius:100px;font-size:14px;font-weight:500;letter-spacing:.02em;overflow:hidden;isolation:isolate;transition:color .5s var(--ease);will-change:transform}
+.btn span{position:relative;z-index:1}
+.btn svg{width:14px;height:14px;position:relative;z-index:1;transition:transform .5s var(--ease)}
+.btn:hover svg{transform:translateX(4px)}
+.btn-solid{background:var(--salmon);color:var(--ink)}
+.btn-solid::before{content:"";position:absolute;inset:0;background:var(--bone);border-radius:inherit;transform:translateY(101%);transition:transform .6s var(--ease);z-index:0}
+.btn-solid:hover::before{transform:translateY(0)}
+.btn-ghost{border:1px solid rgba(242,236,227,.35);color:var(--bone);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.btn-ghost::before{content:"";position:absolute;inset:0;background:var(--bone);border-radius:inherit;transform:scale(0);transition:transform .6s var(--ease);z-index:0}
+.btn-ghost:hover{color:var(--ink)}
+.btn-ghost:hover::before{transform:scale(1)}
+.btn-sm{padding:11px 20px;font-size:13px}
+
+/* ---------- shared ---------- */
+main{position:relative;z-index:3}
+section{position:relative;padding:clamp(90px,12vw,170px) clamp(20px,5vw,72px)}
+.eyebrow{display:inline-flex;align-items:center;gap:12px;font-size:11px;letter-spacing:.32em;text-transform:uppercase;color:var(--salmon2)}
+.eyebrow::before{content:"";width:28px;height:1px;background:currentColor}
+h1,h2,h3{font-family:var(--serif);font-weight:300;letter-spacing:-.02em;line-height:.98}
+h2{font-size:clamp(42px,6.2vw,96px)}
+h2 em,h1 em{font-style:italic;color:var(--salmon2)}
+.wrap{max-width:1320px;margin:0 auto}
+.split .w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.08em;margin-bottom:-.08em}
+.split .w>span{display:inline-block;transform:translateY(110%) rotate(4deg);transition:transform 1.2s var(--ease);transition-delay:calc(var(--d)*55ms)}
+.split.in .w>span{transform:none}
+.reveal{opacity:0;transform:translateY(40px);filter:blur(8px);transition:opacity 1.2s var(--ease),transform 1.2s var(--ease),filter 1.2s var(--ease)}
+.reveal.in{opacity:1;transform:none;filter:none}
+.d1{transition-delay:.1s}.d2{transition-delay:.2s}.d3{transition-delay:.3s}.d4{transition-delay:.4s}
+
+/* ---------- hero ---------- */
+.hero{height:100vh;min-height:680px;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:clamp(40px,7vh,80px)}
+.hero-inner{will-change:transform,opacity}
+.hero h1{font-size:clamp(56px,10.5vw,176px);margin:22px 0 30px;text-shadow:0 10px 60px rgba(10,20,40,.35)}
+.hero-row{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;flex-wrap:wrap}
+.hero p.lede{max-width:430px;font-size:17px;color:rgba(242,236,227,.82)}
+.hero .ctas{display:flex;gap:14px;flex-wrap:wrap;margin-top:28px}
+.hero-meta{display:flex;gap:40px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.hero-meta b{display:block;font-family:var(--serif);font-weight:300;font-size:30px;letter-spacing:0;text-transform:none;color:var(--bone);margin-bottom:4px}
+.scroll-cue{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;font-size:10px;letter-spacing:.35em;color:var(--mute)}
+.scroll-cue i{width:1px;height:46px;background:linear-gradient(var(--bone),transparent);animation:cue 2.2s var(--ease) infinite;transform-origin:top}
+@keyframes cue{0%{transform:scaleY(0)}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+@media (max-width:760px){.hero-meta{gap:22px}.hero-meta b{font-size:24px}.scroll-cue{display:none}}
+
+/* ---------- dive statement ---------- */
+.dive{height:170vh;padding:0}
+.dive .sticky{position:sticky;top:0;height:100vh;display:flex;align-items:center;justify-content:center;padding:0 clamp(20px,6vw,90px)}
+.statement{text-shadow:0 2px 30px rgba(2,14,22,.9);font-family:var(--serif);font-weight:300;font-size:clamp(30px,4.6vw,70px);line-height:1.12;letter-spacing:-.015em;max-width:1200px;text-align:center}
+.statement .sw{opacity:.14;transition:opacity .5s,color .5s}
+.statement .sw.on{opacity:1}
+.statement .sw.hl.on{color:var(--salmon2);font-style:italic}
+.depth{position:absolute;right:clamp(20px,4vw,56px);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:flex-end;gap:10px;font-size:10px;letter-spacing:.3em;color:var(--mute)}
+.depth .gauge{width:1px;height:160px;background:var(--line);position:relative}
+.depth .gauge i{position:absolute;left:-3px;width:7px;height:7px;border-radius:50%;background:var(--salmon);top:0}
+.depth b{font-family:var(--serif);font-weight:300;font-size:26px;letter-spacing:0;color:var(--bone)}
+@media (max-width:760px){.depth{display:none}}
+
+/* ---------- stats ---------- */
+.stats{padding-top:40px;padding-bottom:40px}
+.stats .wrap{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.stat{padding:44px 28px;border-right:1px solid var(--line)}
+.stat:last-child{border-right:0}
+.stat b{font-family:var(--serif);font-weight:300;font-size:clamp(48px,5.5vw,84px);line-height:1;display:block;letter-spacing:-.03em}
+.stat b sup{font-size:.35em;color:var(--salmon);vertical-align:top;margin-left:4px}
+.stat span{display:block;margin-top:12px;font-size:13px;color:var(--mute);max-width:180px}
+@media (max-width:860px){.stats .wrap{grid-template-columns:1fr 1fr}.stat:nth-child(2){border-right:0}.stat:nth-child(-n+2){border-bottom:1px solid var(--line)}}
+
+/* ---------- experiences ---------- */
+.sec-head{display:flex;justify-content:space-between;align-items:flex-end;gap:40px;flex-wrap:wrap;margin-bottom:70px}
+.sec-head p{max-width:400px;color:var(--mute)}
+.sec-head h2{margin-top:20px}
+.grid-x{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+@media (max-width:1000px){.grid-x{grid-template-columns:1fr 1fr}}
+@media (max-width:640px){.grid-x{grid-template-columns:1fr}}
+.tilt{--rx:0deg;--ry:0deg;--gx:50%;--gy:50%;transform:perspective(1000px) rotateX(var(--rx)) rotateY(var(--ry));transform-style:preserve-3d;transition:transform .7s var(--ease);will-change:transform}
+.tilt.active{transition:transform .12s linear}
+.xcard{position:relative;border-radius:22px;padding:34px 32px 32px;min-height:340px;display:flex;flex-direction:column;
+  background:linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.015));border:1px solid rgba(242,236,227,.12);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);overflow:hidden}
+.xcard::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle at var(--gx) var(--gy),rgba(255,200,170,.22),transparent 45%);opacity:0;transition:opacity .4s}
+.xcard:hover::before{opacity:1}
+.xcard .num{position:absolute;top:28px;right:30px;font-size:11px;letter-spacing:.25em;color:var(--mute);transform:translateZ(20px)}
+.xcard .ico{width:64px;height:64px;border-radius:18px;display:grid;place-items:center;background:rgba(255,138,101,.12);border:1px solid rgba(255,138,101,.3);transform:translateZ(60px);margin-bottom:auto}
+.xcard .ico svg{width:30px;height:30px;stroke:var(--salmon2);fill:none;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.xcard h3{font-size:34px;margin:60px 0 12px;transform:translateZ(45px)}
+.xcard p{font-size:14.5px;color:var(--mute);transform:translateZ(30px)}
+.xcard .tag{display:inline-block;margin-top:18px;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--sea);transform:translateZ(25px)}
+
+/* ---------- marquee ---------- */
+.marquee{padding:40px 0;overflow:hidden;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:rgba(3,17,26,.35)}
+.marquee .track{display:flex;width:max-content;will-change:transform}
+.marquee span{font-family:var(--serif);font-weight:300;font-size:clamp(48px,7vw,110px);line-height:1.1;padding-right:.5em;white-space:nowrap;color:transparent;-webkit-text-stroke:1px rgba(242,236,227,.45)}
+.marquee span i{font-style:italic;color:var(--salmon);-webkit-text-stroke:0}
+
+/* ---------- species ring ---------- */
+.species{height:340vh;padding:0}
+.species .sticky{position:sticky;top:0;height:100vh;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.species .bigword{position:absolute;font-family:var(--serif);font-weight:300;font-style:italic;font-size:clamp(120px,22vw,360px);color:transparent;-webkit-text-stroke:1px rgba(242,236,227,.08);white-space:nowrap;pointer-events:none;top:50%;left:50%;transform:translate(-50%,-50%)}
+.species .head{position:absolute;top:clamp(90px,13vh,140px);left:clamp(20px,5vw,72px);right:clamp(20px,5vw,72px);display:flex;justify-content:space-between;align-items:flex-start;gap:20px}
+.species .head h2{font-size:clamp(38px,4.8vw,72px);margin-top:16px}
+.species .count{font-family:var(--serif);font-weight:300;font-size:22px;color:var(--mute);text-align:right}
+.species .count b{font-weight:300;color:var(--bone);font-size:44px}
+.stage{--rz:430px;perspective:1700px;width:100%;height:520px;position:relative;margin-top:110px}
+.ring{position:absolute;inset:0;transform-style:preserve-3d;transform:translateZ(calc(var(--rz)*-1)) rotateX(-4deg) rotateY(var(--rot,0deg))}
+.sp{position:absolute;left:50%;top:50%;width:360px;height:470px;margin:-235px 0 0 -180px;border-radius:26px;padding:30px;
+  transform:rotateY(calc(var(--i)*90deg)) translateZ(var(--rz));
+  background:linear-gradient(165deg,rgba(16,46,60,.97),rgba(4,18,27,.98));border:1px solid rgba(242,236,227,.14);
+  display:flex;flex-direction:column;box-shadow:0 40px 80px -30px rgba(0,0,0,.6)}
+.sp .fish{height:150px;display:grid;place-items:center;margin:14px 0 8px}
+.sp .fish svg{width:100%;height:auto;filter:drop-shadow(0 18px 24px rgba(0,0,0,.45))}
+.sp small{font-size:10.5px;letter-spacing:.3em;text-transform:uppercase;color:var(--salmon2)}
+.sp h3{font-size:40px;margin:auto 0 4px}
+.sp .latin{font-family:var(--serif);font-style:italic;color:var(--mute);font-size:15px;margin-bottom:14px}
+.sp p{font-size:14px;color:rgba(242,236,227,.72)}
+@media (max-width:760px){.stage{--rz:250px;height:420px;margin-top:140px}.sp{width:270px;height:400px;margin:-200px 0 0 -135px;padding:24px}.sp h3{font-size:32px}.sp .fish{height:110px}}
+
+/* ---------- method ---------- */
+.method .wrap{display:grid;grid-template-columns:1fr 1fr;gap:clamp(40px,7vw,120px);align-items:start}
+@media (max-width:900px){.method .wrap{grid-template-columns:1fr}}
+.method .lead{position:sticky;top:130px}
+.method .lead p{margin-top:28px;color:var(--mute);max-width:440px;font-size:17px}
+.pillars{display:flex;flex-direction:column}
+.pillar{display:grid;grid-template-columns:70px 1fr;gap:20px;padding:40px 0;border-top:1px solid var(--line)}
+.pillar:last-child{border-bottom:1px solid var(--line)}
+.pillar .n{font-family:var(--serif);font-style:italic;color:var(--salmon);font-size:22px}
+.pillar h3{font-size:clamp(28px,2.6vw,38px);margin-bottom:12px}
+.pillar p{color:var(--mute);font-size:15px}
+
+/* ---------- rates ---------- */
+.rates{background:linear-gradient(180deg,transparent,rgba(3,14,22,.75) 18%,rgba(3,14,22,.75) 82%,transparent)}
+.rate-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.rate-grid .rc:nth-child(4),.rate-grid .rc:nth-child(5){grid-column:span 1}
+@media (max-width:1000px){.rate-grid{grid-template-columns:1fr 1fr}}
+@media (max-width:640px){.rate-grid{grid-template-columns:1fr}}
+.rc{position:relative;border-radius:24px;padding:34px 32px;border:1px solid rgba(242,236,227,.13);background:rgba(255,255,255,.035);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);overflow:hidden}
+.rc::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at var(--gx) var(--gy),rgba(143,211,199,.16),transparent 45%);opacity:0;transition:opacity .4s}
+.rc:hover::before{opacity:1}
+.rc.feat{background:linear-gradient(160deg,rgba(255,138,101,.22),rgba(255,138,101,.04));border-color:rgba(255,138,101,.45)}
+.rc .when{display:flex;justify-content:space-between;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--mute);transform:translateZ(20px)}
+.rc .when em{font-style:normal;color:var(--salmon2)}
+.rc h3{font-size:32px;margin:26px 0 6px;transform:translateZ(40px)}
+.rc .dur{color:var(--mute);font-size:14px;transform:translateZ(30px)}
+.rc .price{font-family:var(--serif);font-weight:300;font-size:64px;letter-spacing:-.03em;line-height:1;margin:28px 0 4px;transform:translateZ(55px)}
+.rc .price sub{font-family:var(--sans);font-size:13px;letter-spacing:0;color:var(--mute);vertical-align:baseline;margin-left:6px}
+.rc ul{list-style:none;margin-top:24px;padding-top:22px;border-top:1px solid var(--line);font-size:14px;color:rgba(242,236,227,.78);transform:translateZ(25px)}
+.rc li{padding:6px 0 6px 22px;position:relative}
+.rc li::before{content:"";position:absolute;left:0;top:14px;width:10px;height:1px;background:var(--salmon)}
+.rc .btn{margin-top:26px;transform:translateZ(35px)}
+.custom{border-radius:24px;padding:34px 32px;border:1px dashed rgba(242,236,227,.25);display:flex;flex-direction:column;justify-content:center}
+.custom h3{font-size:32px;margin-bottom:12px}
+.custom p{color:var(--mute);font-size:14.5px;margin-bottom:24px}
+.fine{margin-top:44px;display:grid;grid-template-columns:repeat(4,1fr);gap:24px;font-size:13px;color:var(--mute)}
+.fine b{display:block;color:var(--bone);font-weight:500;margin-bottom:4px}
+@media (max-width:900px){.fine{grid-template-columns:1fr 1fr}}
+
+/* ---------- reviews / proof ---------- */
+.proof .wrap{display:grid;grid-template-columns:1.1fr .9fr;gap:60px;align-items:center}
+@media (max-width:900px){.proof .wrap{grid-template-columns:1fr}}
+.plinks{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.plinks a{display:flex;justify-content:space-between;align-items:center;padding:28px 6px;border-bottom:1px solid var(--line);font-family:var(--serif);font-weight:300;font-size:clamp(26px,2.6vw,38px);transition:padding .6s var(--ease),color .4s}
+.plinks a:hover{padding-left:22px;color:var(--salmon2)}
+.plinks a svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.3;transition:transform .6s var(--ease)}
+.plinks a:hover svg{transform:rotate(-45deg)}
+
+/* ---------- visit / cta ---------- */
+.visit{text-align:center;padding-top:clamp(120px,16vw,220px);padding-bottom:clamp(100px,12vw,160px)}
+.visit h2{font-size:clamp(54px,10vw,170px);margin:26px 0 40px}
+.visit .ctas{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+.info{margin:90px auto 0;max-width:1100px;display:grid;grid-template-columns:repeat(3,1fr);text-align:left;border-top:1px solid var(--line)}
+.info div{padding:32px 26px;border-right:1px solid var(--line)}
+.info div:last-child{border-right:0}
+.info small{font-size:10.5px;letter-spacing:.3em;text-transform:uppercase;color:var(--salmon2)}
+.info p{margin-top:12px;font-family:var(--serif);font-weight:300;font-size:22px;line-height:1.3}
+.info a:hover{color:var(--salmon2)}
+@media (max-width:760px){.info{grid-template-columns:1fr}.info div{border-right:0;border-bottom:1px solid var(--line)}}
+
+footer{position:relative;z-index:3;padding:34px clamp(20px,5vw,72px);border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;font-size:12.5px;color:var(--mute);background:rgba(2,10,16,.6)}
+footer nav{position:static;padding:0;display:flex;gap:22px;background:none;border:0}
+footer a:hover{color:var(--bone)}
+
+@media (prefers-reduced-motion:reduce){
+  .split .w>span,.reveal{transition:none!important;transform:none!important;opacity:1!important;filter:none!important}
+  .grain,.scroll-cue i{animation:none}
+}
+</style>
+</head>
+<body>
+
+<div class="loader" id="loader">
+  <div class="mark">Cut Plug <em>Charters</em></div>
+  <div class="bar"><i id="loadbar"></i></div>
+  <div class="pct" id="loadpct">PREPARING THE WATER — 0%</div>
+</div>
+
+<canvas id="gl"></canvas>
+<div class="vignette"></div>
+<div class="waterline" id="waterline"></div>
+<div class="grain"></div>
+<div class="cur" id="cur"></div><div class="cur-ring" id="curRing"></div>
+
+<nav id="nav">
+  <a href="#top" class="logo" aria-label="Cut Plug Charters home">
+    <svg viewBox="0 0 76 40" fill="none"><path d="M2 20C10 6 40 4 54 17L74 5 69 20 74 35 54 23C40 36 10 34 2 20Z" stroke="#ff8a65" stroke-width="2.2" stroke-linejoin="round"/><circle cx="14" cy="18" r="2" fill="#ff8a65"/></svg>
+    <span><b>CUT PLUG</b><small>CHARTERS · SEATTLE</small></span>
+  </a>
+  <div class="nav-links">
+    <a href="#experiences">Experiences</a>
+    <a href="#species">The Catch</a>
+    <a href="#method">Our Way</a>
+    <a href="#rates">Rates</a>
+    <a href="#visit">Visit</a>
+  </div>
+  <div class="nav-cta">
+    <a class="tel" href="tel:+12069209482">206-920-9482</a>
+    <a class="btn btn-solid btn-sm magnetic" href="#rates"><span>Book a Trip</span></a>
+  </div>
+</nav>
+
+<main id="top">
+  <!-- HERO -->
+  <section class="hero">
+    <div class="wrap hero-inner" id="heroInner" style="width:100%">
+      <span class="eyebrow reveal">Shilshole Bay Marina · Puget Sound</span>
+      <h1 class="split">Seattle's premier <em>fishing</em> charter.</h1>
+      <div class="hero-row">
+        <div>
+          <p class="lede reveal d2">Pacific Northwest fishing at its finest. King, Coho and Chum on light tackle, lingcod off the bottom, and Puget Sound's scenery all around you. Minutes from downtown.</p>
+          <div class="ctas reveal d3">
+            <a class="btn btn-solid magnetic" href="#rates"><span>Reserve your charter</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 8h13M9 3l5 5-5 5"/></svg></a>
+            <a class="btn btn-ghost magnetic" href="#experiences"><span>Explore trips</span></a>
+          </div>
+        </div>
+        <div class="hero-meta reveal d4">
+          <div><b>Year-round</b>Departures</div>
+          <div><b>All ages</b>All skill levels</div>
+          <div><b>AM / PM</b>Private &amp; shared</div>
+        </div>
+      </div>
+    </div>
+    <div class="scroll-cue">DIVE IN<i></i></div>
+  </section>
+
+  <!-- DIVE -->
+  <section class="dive" id="dive">
+    <div class="sticky">
+      <p class="statement" id="statement">We don't drop lines and wait. We fish the Sound the way it rewards: <span class="hl">light tackle</span>, <span class="hl">active hands</span>, and a captain who reads the water, so every guest, first-timer or veteran, feels the fight.</p>
+      <div class="depth"><b id="depthVal">0 ft</b>DEPTH<div class="gauge"><i id="depthDot"></i></div></div>
+    </div>
+  </section>
+
+  <!-- STATS -->
+  <section class="stats">
+    <div class="wrap">
+      <div class="stat reveal"><b><span data-count="365">0</span></b><span>Days a year: we fish year-round</span></div>
+      <div class="stat reveal d1"><b><span data-count="6">0</span><sup>HRS</sup></b><span>Morning trips on the water</span></div>
+      <div class="stat reveal d2"><b><span data-count="28">0</span></b><span>Guests hosted across multiple boats</span></div>
+      <div class="stat reveal d3"><b><span data-count="5">0</span></b><span>Species: King, Coho, Chum, Lingcod, Flounder</span></div>
+    </div>
+  </section>
+
+  <!-- EXPERIENCES -->
+  <section id="experiences">
+    <div class="wrap">
+      <div class="sec-head">
+        <div><span class="eyebrow reveal">Experiences</span><h2 class="split">Six ways onto <em>the water.</em></h2></div>
+        <p class="reveal d2">Private or shared, morning or afternoon. Every trip has expert guides who help new anglers and kids, and all the gear is provided.</p>
+      </div>
+      <div class="grid-x">
+        <article class="xcard tilt reveal">
+          <span class="num">01</span>
+          <div class="ico"><svg viewBox="0 0 32 32"><path d="M3 16c4-6 14-7 19-2l7-5-2 7 2 7-7-5c-5 5-15 4-19-2z"/><circle cx="8" cy="15" r=".8"/></svg></div>
+          <h3>Salmon Fishing</h3>
+          <p>Mixed-bag trips for King, Silver and Chum, fished with active, hands-on techniques on light tackle instead of long hours of trolling.</p>
+          <span class="tag">Chinook · Coho · Keta</span>
+        </article>
+        <article class="xcard tilt reveal d1">
+          <span class="num">02</span>
+          <div class="ico"><svg viewBox="0 0 32 32"><path d="M16 3v18"/><path d="M16 21c0 4-3 6-6 6"/><path d="M4 28h24"/><path d="M11 9h10"/></svg></div>
+          <h3>Bottom Fishing</h3>
+          <p>Lingcod and flounder on a controlled drift. Lingcod season runs May 1 to June 15, so book early.</p>
+          <span class="tag">Lingcod · Flounder</span>
+        </article>
+        <article class="xcard tilt reveal d2">
+          <span class="num">03</span>
+          <div class="ico"><svg viewBox="0 0 32 32"><path d="M3 22c4 0 4-3 8-3s4 3 8 3 4-3 8-3"/><path d="M8 15l6-9 4 6 3-3 5 6"/></svg></div>
+          <h3>Freshwater</h3>
+          <p>Lakes and rivers beyond the Sound, with the same expert guides.</p>
+          <span class="tag">Lakes &amp; Rivers</span>
+        </article>
+        <article class="xcard tilt reveal">
+          <span class="num">04</span>
+          <div class="ico"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="5"/><path d="M16 3v4M16 25v4M3 16h4M25 16h4M7 7l3 3M22 22l3 3M7 25l3-3M22 10l3-3"/></svg></div>
+          <h3>Sightseeing Tours</h3>
+          <p>Puget Sound's scenery and wildlife from the water, with no rod needed.</p>
+          <span class="tag">From 3 hours</span>
+        </article>
+        <article class="xcard tilt reveal d1">
+          <span class="num">05</span>
+          <div class="ico"><svg viewBox="0 0 32 32"><path d="M16 27c-6-4-10-8-10-13a5 5 0 0 1 10-2 5 5 0 0 1 10 2c0 5-4 9-10 13z"/></svg></div>
+          <h3>Sea Burials</h3>
+          <p>A calm, dignified farewell on the water, with groups of up to 28 hosted across several boats.</p>
+          <span class="tag">With care</span>
+        </article>
+        <article class="xcard tilt reveal d2">
+          <span class="num">06</span>
+          <div class="ico"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12"/><path d="M16 9v7l5 3"/></svg></div>
+          <h3>Custom Trips</h3>
+          <p>Later starts, longer days or a shorter run. Tell us what you want and we'll plan the trip around you.</p>
+          <span class="tag">On request</span>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- MARQUEE -->
+  <div class="marquee" aria-hidden="true">
+    <div class="track" id="mq">
+      <span>King <i>·</i> Coho <i>·</i> Chum <i>·</i> Lingcod <i>·</i> Flounder <i>·</i> Puget Sound <i>·</i> Shilshole Bay <i>·</i>&nbsp;</span>
+      <span>King <i>·</i> Coho <i>·</i> Chum <i>·</i> Lingcod <i>·</i> Flounder <i>·</i> Puget Sound <i>·</i> Shilshole Bay <i>·</i>&nbsp;</span>
+    </div>
+  </div>
+
+  <!-- SPECIES RING -->
+  <section class="species" id="species">
+    <div class="sticky">
+      <div class="bigword">the catch</div>
+      <div class="head">
+        <div><span class="eyebrow">What's biting</span><h2>The <em>Sound's</em> finest.</h2></div>
+        <div class="count"><b id="spNum">01</b> / 04<br><span id="spName" style="font-size:14px;letter-spacing:.2em;text-transform:uppercase">King Salmon</span></div>
+      </div>
+      <div class="stage">
+        <div class="ring" id="ring">
+          <div class="sp" style="--i:0">
+            <small>Salmon · 01</small>
+            <div class="fish"><svg viewBox="0 0 260 110"><defs><linearGradient id="gK" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f4c5a"/><stop offset=".45" stop-color="#9fb4b8"/><stop offset="1" stop-color="#eef0ec"/></linearGradient></defs><path d="M8 55C40 14 160 8 196 48L250 16 238 55 250 94 196 62C160 102 40 96 8 55Z" fill="url(#gK)"/><g fill="#0f2c35" opacity=".8"><circle cx="70" cy="34" r="2.4"/><circle cx="95" cy="30" r="2"/><circle cx="120" cy="32" r="2.4"/><circle cx="145" cy="36" r="2"/><circle cx="168" cy="42" r="2.2"/><circle cx="210" cy="36" r="2"/><circle cx="225" cy="30" r="2"/><circle cx="215" cy="74" r="2"/></g><circle cx="34" cy="50" r="4" fill="#0b1a20"/></svg></div>
+            <h3>King</h3><div class="latin">Chinook · Oncorhynchus tshawytscha</div>
+            <p>The largest Pacific salmon and the Northwest's most prized catch. Rich, heavy and powerful on the line.</p>
+          </div>
+          <div class="sp" style="--i:1">
+            <small>Salmon · 02</small>
+            <div class="fish"><svg viewBox="0 0 260 110"><defs><linearGradient id="gC" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a5876"/><stop offset=".5" stop-color="#cfd9dc"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs><path d="M8 55C40 16 160 12 196 48L248 20 236 55 248 90 196 62C160 98 40 94 8 55Z" fill="url(#gC)"/><g fill="#123044" opacity=".7"><circle cx="210" cy="36" r="1.8"/><circle cx="224" cy="30" r="1.8"/><circle cx="160" cy="34" r="1.6"/></g><circle cx="34" cy="50" r="4" fill="#0b1a20"/></svg></div>
+            <h3>Silver</h3><div class="latin">Coho · Oncorhynchus kisutch</div>
+            <p>Bright chrome sides and an acrobatic fight. Coho jump, run and keep you guessing right to the net.</p>
+          </div>
+          <div class="sp" style="--i:2">
+            <small>Salmon · 03</small>
+            <div class="fish"><svg viewBox="0 0 260 110"><defs><linearGradient id="gH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b4f3a"/><stop offset=".5" stop-color="#b9b48f"/><stop offset="1" stop-color="#ece6d4"/></linearGradient><clipPath id="cH"><path d="M8 55C40 14 160 8 196 48L250 16 238 55 250 94 196 62C160 102 40 96 8 55Z"/></clipPath></defs><path d="M8 55C40 14 160 8 196 48L250 16 238 55 250 94 196 62C160 102 40 96 8 55Z" fill="url(#gH)"/><g clip-path="url(#cH)" fill="#8a3d52" opacity=".55"><path d="M62 0l10 0-14 110-10 0z"/><path d="M92 0l12 0-16 110-12 0z"/><path d="M126 0l10 0-14 110-10 0z"/><path d="M158 0l10 0-12 110-10 0z"/></g><circle cx="34" cy="50" r="4" fill="#0b1a20"/></svg></div>
+            <h3>Chum</h3><div class="latin">Keta · Oncorhynchus keta</div>
+            <p>Tough, hard-pulling fish famous for their tiger-striped colors. Pound for pound, one of the strongest fights in the Sound.</p>
+          </div>
+          <div class="sp" style="--i:3">
+            <small>Bottom · 04</small>
+            <div class="fish"><svg viewBox="0 0 260 110"><defs><linearGradient id="gL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f4a36"/><stop offset=".6" stop-color="#7b7f5c"/><stop offset="1" stop-color="#d9d2b6"/></linearGradient></defs><path d="M6 58C20 30 70 22 120 26C160 28 190 40 206 52L250 26 244 58 250 90 206 66C180 82 120 92 70 88C38 86 14 76 6 58Z" fill="url(#gL)"/><g fill="#26301f" opacity=".55"><circle cx="70" cy="46" r="5"/><circle cx="100" cy="40" r="4"/><circle cx="132" cy="48" r="6"/><circle cx="160" cy="44" r="4"/><circle cx="110" cy="62" r="4"/><circle cx="180" cy="56" r="3.5"/></g><path d="M8 60 L30 62" stroke="#1c2416" stroke-width="2"/><circle cx="28" cy="50" r="4.4" fill="#0b1a20"/></svg></div>
+            <h3>Lingcod</h3><div class="latin">&amp; Flounder · Ophiodon elongatus</div>
+            <p>Big-mouthed predators from the rocky bottom, caught on a controlled drift. Season runs May 1 to June 15.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- METHOD -->
+  <section class="method" id="method">
+    <div class="wrap">
+      <div class="lead">
+        <span class="eyebrow reveal">The Cut Plug way</span>
+        <h2 class="split">Fishing you <em>feel</em>, not fishing you watch.</h2>
+        <p class="reveal d2">Captain Justin Wong and the crew run every trip with expert guides who stay with you on deck. Bring your curiosity. Everything else is on the boat.</p>
+      </div>
+      <div class="pillars">
+        <div class="pillar reveal"><span class="n">i.</span><div><h3>Light tackle, active hands</h3><p>We favor active, hands-on methods on light gear instead of mostly trolling, so you're the one setting the hook and playing the fish.</p></div></div>
+        <div class="pillar reveal"><span class="n">ii.</span><div><h3>Every age, every level</h3><p>Our guides coach first-timers and kids from the first cast, and the trips suit all skill levels, from total beginners to seasoned anglers.</p></div></div>
+        <div class="pillar reveal"><span class="n">iii.</span><div><h3>Gear and license on board</h3><p>All fishing gear is included, and you can buy a one-day fishing license right on the boat for $10.</p></div></div>
+        <div class="pillar reveal"><span class="n">iv.</span><div><h3>Groups, handled</h3><p>Private boats take up to six guests. Bigger groups of up to 28 are split across several boats, so everyone fishes the same day.</p></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RATES -->
+  <section class="rates" id="rates">
+    <div class="wrap">
+      <div class="sec-head">
+        <div><span class="eyebrow reveal">Rates</span><h2 class="split">Choose your <em>day.</em></h2></div>
+        <p class="reveal d2">Clear pricing, no surprises. Private boats include up to four guests, and a 5th or 6th guest is $200 each.</p>
+      </div>
+      <div class="rate-grid">
+        <div class="rc tilt feat reveal">
+          <div class="when"><span>Morning</span><em>Most popular</em></div>
+          <h3>Private Charter</h3><div class="dur">6 hours · 1–4 guests</div>
+          <div class="price">$1,350</div>
+          <ul><li>The whole boat is yours</li><li>All fishing gear included</li><li>5th &amp; 6th guest +$200 each</li></ul>
+          <a class="btn btn-solid btn-sm magnetic" href="tel:+12069209482"><span>Book this trip</span></a>
+        </div>
+        <div class="rc tilt reveal d1">
+          <div class="when"><span>Morning</span><em>Per person</em></div>
+          <h3>Shared Charter</h3><div class="dur">6 hours · 2–6 guests</div>
+          <div class="price">$295<sub>/ person</sub></div>
+          <ul><li>Join other anglers on board</li><li>Minimum of 2 to depart</li><li>With 2 guests, the trip may run 4 hours</li></ul>
+          <a class="btn btn-ghost btn-sm magnetic" href="tel:+12069209482"><span>Book a seat</span></a>
+        </div>
+        <div class="rc tilt reveal d2">
+          <div class="when"><span>Afternoon</span><em>Private</em></div>
+          <h3>Afternoon Charter</h3><div class="dur">4 hours · 1–4 guests</div>
+          <div class="price">$1,100</div>
+          <ul><li>Perfect half-day on the Sound</li><li>5th &amp; 6th guest +$200 each</li><li>Sep–Apr morning sessions by phone</li></ul>
+          <a class="btn btn-ghost btn-sm magnetic" href="tel:+12069209482"><span>Book this trip</span></a>
+        </div>
+        <div class="rc tilt reveal">
+          <div class="when"><span>Anytime</span><em>Up to 6</em></div>
+          <h3>Sightseeing</h3><div class="dur">3-hour minimum</div>
+          <div class="price">$850</div>
+          <ul><li>Each extra hour: $150</li><li>Puget Sound scenery &amp; wildlife</li></ul>
+          <a class="btn btn-ghost btn-sm magnetic" href="tel:+12069209482"><span>Plan a tour</span></a>
+        </div>
+        <div class="rc tilt reveal d1">
+          <div class="when"><span>By arrangement</span><em>Up to 6</em></div>
+          <h3>Sea Burial</h3><div class="dur">1-hour minimum</div>
+          <div class="price">$450</div>
+          <ul><li>Each extra hour: $150</li><li>Groups to 28 across several boats</li></ul>
+          <a class="btn btn-ghost btn-sm magnetic" href="tel:+12069209482"><span>Speak with us</span></a>
+        </div>
+        <div class="custom reveal d2">
+          <span class="eyebrow">Custom</span>
+          <h3 style="margin-top:18px">Something else in mind?</h3>
+          <p>Later starts, longer or shorter days, corporate groups. We'll build the trip around you.</p>
+          <a class="btn btn-solid btn-sm magnetic" href="mailto:captainjustinwong@gmail.com" style="align-self:flex-start"><span>Request a custom trip</span></a>
+        </div>
+      </div>
+      <div class="fine reveal">
+        <div><b>Deposits</b>$50 per person for shared trips, $200 for private boats. Deposits count toward your trip price.</div>
+        <div><b>Licenses</b>A one-day license is $10, bought right on the boat.</div>
+        <div><b>Tax</b>WA sales tax of 10.55% applies to the listed prices.</div>
+        <div><b>Card fee</b>$9 per person, or $40 per private boat.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PROOF -->
+  <section class="proof">
+    <div class="wrap">
+      <div>
+        <span class="eyebrow reveal">Word on the dock</span>
+        <h2 class="split" style="margin-top:20px">Don't take our <em>word</em> for it.</h2>
+        <p class="reveal d2" style="color:var(--mute);margin-top:26px;max-width:440px">Read what our guests say on the platforms anglers trust, then come see for yourself.</p>
+      </div>
+      <div class="plinks reveal d1">
+        <a href="https://www.tripadvisor.com/Search?q=Cut%20Plug%20Charters%20Seattle" target="_blank" rel="noopener">TripAdvisor <svg viewBox="0 0 24 24"><path d="M5 19L19 5M8 5h11v11"/></svg></a>
+        <a href="https://www.google.com/search?q=Cut+Plug+Charters+Seattle+reviews" target="_blank" rel="noopener">Google Reviews <svg viewBox="0 0 24 24"><path d="M5 19L19 5M8 5h11v11"/></svg></a>
+        <a href="https://www.yelp.com/search?find_desc=Cut+Plug+Charters&amp;find_loc=Seattle%2C+WA" target="_blank" rel="noopener">Yelp <svg viewBox="0 0 24 24"><path d="M5 19L19 5M8 5h11v11"/></svg></a>
+      </div>
+    </div>
+  </section>
+
+  <!-- VISIT -->
+  <section class="visit" id="visit">
+    <span class="eyebrow reveal">Shilshole Bay Marina · Dock V</span>
+    <h2 class="split">Your day on the water <em>starts here.</em></h2>
+    <div class="ctas reveal d2">
+      <a class="btn btn-solid magnetic" href="tel:+12069209482"><span>Call 206-920-9482</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 8h13M9 3l5 5-5 5"/></svg></a>
+      <a class="btn btn-ghost magnetic" href="mailto:captainjustinwong@gmail.com"><span>Email the captain</span></a>
+    </div>
+    <div class="info reveal d3">
+      <div><small>Departures</small><p><a href="https://www.google.com/maps/search/?api=1&amp;query=7001+Seaview+Ave+NW+Seattle+WA+98117" target="_blank" rel="noopener">7001 Seaview Ave NW, Dock V<br>Seattle, WA 98117</a></p></div>
+      <div><small>Call</small><p><a href="tel:+12069209482">206-920-9482</a><br><span style="color:var(--mute);font-size:16px">Morning &amp; afternoon trips</span></p></div>
+      <div><small>Email</small><p><a href="mailto:captainjustinwong@gmail.com" style="word-break:break-all">captainjustinwong<br>@gmail.com</a></p></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>© 2026 Cut Plug Charters · Seattle Salmon Fishing</span>
+  <nav><a href="#experiences">Experiences</a><a href="#rates">Rates</a><a href="#visit">Contact</a></nav>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+const isTouch = matchMedia('(hover: none)').matches;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mobile = innerWidth < 760;
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), lerp=(a,b,t)=>a+(b-a)*t;
+const ss=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)};
+
+/* ---------------- text splitting ---------------- */
+$$('.split').forEach(el=>{
+  let i=0;
+  const walk=node=>{
+    [...node.childNodes].forEach(n=>{
+      if(n.nodeType===3){
+        const frag=document.createDocumentFragment();
+        n.textContent.split(/(\s+)/).forEach(tok=>{
+          if(!tok) return;
+          if(/^\s+$/.test(tok)){frag.appendChild(document.createTextNode(' '));return;}
+          const w=document.createElement('span');w.className='w';
+          const inner=document.createElement('span');inner.textContent=tok;inner.style.setProperty('--d',i++);
+          w.appendChild(inner);frag.appendChild(w);
+        });
+        n.replaceWith(frag);
+      } else if(n.nodeType===1) walk(n);
+    });
+  };
+  walk(el);
+});
+// statement words
+const st=$('#statement'); const swords=[];
+(function(){
+  const walk=(node,hl)=>{[...node.childNodes].forEach(n=>{
+    if(n.nodeType===3){const f=document.createDocumentFragment();
+      n.textContent.split(/(\s+)/).forEach(tok=>{ if(!tok)return; if(/^\s+$/.test(tok)){f.appendChild(document.createTextNode(' '));return;}
+        const s=document.createElement('span');s.className='sw'+(hl?' hl':'');s.textContent=tok;swords.push(s);f.appendChild(s);});
+      n.replaceWith(f);
+    } else if(n.nodeType===1){walk(n,n.classList.contains('hl'));n.replaceWith(...n.childNodes);}
+  });};
+  walk(st,false);
+})();
+
+/* ---------------- reveal observer ---------------- */
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);
+  if(e.target.querySelector('[data-count]')) countUp(e.target.querySelector('[data-count]'));}}),{threshold:.18,rootMargin:'0px 0px -6% 0px'});
+function observeAll(){ $$('.reveal,.split').forEach(el=>io.observe(el)); }
+function countUp(el){const end=+el.dataset.count,t0=performance.now(),dur=1800;
+  const step=now=>{const k=clamp((now-t0)/dur,0,1),e=1-Math.pow(1-k,4);el.textContent=Math.round(end*e).toLocaleString();if(k<1)requestAnimationFrame(step);};requestAnimationFrame(step);}
+
+/* ---------------- cursor + magnetic + tilt ---------------- */
+let mx=innerWidth/2,my=innerHeight/2,rx=mx,ry=my, nmx=0,nmy=0;
+addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY;nmx=(mx/innerWidth)*2-1;nmy=(my/innerHeight)*2-1;},{passive:true});
+const cur=$('#cur'),ring=$('#curRing');
+$$('a,button,.tilt').forEach(el=>{el.addEventListener('pointerenter',()=>ring.classList.add('hover'));el.addEventListener('pointerleave',()=>ring.classList.remove('hover'));});
+if(!isTouch){
+  $$('.magnetic').forEach(b=>{
+    b.addEventListener('pointermove',e=>{const r=b.getBoundingClientRect();const x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
+      b.style.transform=`translate(${x*.25}px,${y*.35}px)`;});
+    b.addEventListener('pointerleave',()=>{b.style.transition='transform .8s cubic-bezier(.16,1,.3,1),color .5s';b.style.transform='';setTimeout(()=>b.style.transition='',800);});
+  });
+  $$('.tilt').forEach(c=>{
+    c.addEventListener('pointerenter',()=>c.classList.add('active'));
+    c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect();const px=(e.clientX-r.left)/r.width,py=(e.clientY-r.top)/r.height;
+      c.style.setProperty('--ry',((px-.5)*14)+'deg');c.style.setProperty('--rx',((.5-py)*12)+'deg');
+      c.style.setProperty('--gx',px*100+'%');c.style.setProperty('--gy',py*100+'%');});
+    c.addEventListener('pointerleave',()=>{c.classList.remove('active');c.style.setProperty('--rx','0deg');c.style.setProperty('--ry','0deg');});
+  });
+}
+
+/* ---------------- THREE scene ---------------- */
+let gl=null;
+try{ gl=initGL(); }catch(err){ console.warn('WebGL unavailable',err); document.body.classList.add('no-gl'); }
+
+function initGL(){
+  if(!window.THREE) throw new Error('three missing');
+  const canvas=$('#gl');
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:!mobile,powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1.5:1.75));
+  renderer.setSize(innerWidth,innerHeight);
+  const scene=new THREE.Scene();
+  const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,2000);
+  camera.position.set(0,3.2,12);
+
+  const C=h=>new THREE.Color(h);
+  const SUN=new THREE.Vector3(-.28,.09,-1).normalize();
+  const fogAbove=C('#e8a487'), fogBelow=C('#04263a');
+  scene.fog=new THREE.Fog(fogAbove.clone(),30,360);
+  const timeU={value:0};
+
+  /* sky */
+  const skyMat=new THREE.ShaderMaterial({
+    side:THREE.BackSide,depthWrite:false,fog:false,
+    uniforms:{uSun:{value:SUN},uH:{value:C('#f6a982')},uM:{value:C('#9c7d97')},uZ:{value:C('#122545')},uSunCol:{value:C('#ffe3bd')},uUnderCol:{value:fogBelow},uUnder:{value:0}},
+    vertexShader:`varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`uniform vec3 uSun,uH,uM,uZ,uSunCol,uUnderCol;uniform float uUnder;varying vec3 vD;
+      void main(){vec3 d=normalize(vD);float y=d.y;
+        vec3 c=mix(uH,uM,smoothstep(.0,.16,y));c=mix(c,uZ,smoothstep(.12,.62,y));
+        c=mix(c,uH*.85,smoothstep(0.,-.15,y));
+        float s=max(dot(d,uSun),0.);
+        c+=uSunCol*(pow(s,1400.)*5.+pow(s,90.)*.55+pow(s,9.)*.22);
+        c=mix(c,uUnderCol,uUnder);
+        gl_FragColor=vec4(c,1.);}`
+  });
+  const sky=new THREE.Mesh(new THREE.SphereGeometry(900,48,24),skyMat);sky.renderOrder=-1;scene.add(sky);
+
+  /* mountains (Olympics silhouette) */
+  function ridge(z,amp,base,col,seed,peak){
+    const s=new THREE.Shape();const W=700;s.moveTo(-W,-8);
+    for(let x=-W;x<=W;x+=6){let y=base+amp*(.5+.5*Math.sin(x*.011+seed))*(.6+.4*Math.sin(x*.027+seed*2.1))+amp*.25*Math.sin(x*.06+seed*3.3);
+      if(peak){y+=peak.h*Math.exp(-Math.pow((x-peak.x)/peak.w,2));}
+      s.lineTo(x,y);}
+    s.lineTo(W,-8);s.lineTo(-W,-8);
+    const m=new THREE.Mesh(new THREE.ShapeGeometry(s),new THREE.MeshBasicMaterial({color:col,fog:true}));m.position.z=z;scene.add(m);return m;
+  }
+  ridge(-240,22,4,C('#3e4468'),1.3,{x:170,w:40,h:40});
+  // snow cap on the big peak
+  {const s=new THREE.Shape();const px=170,ph=4+40+22*.9;s.moveTo(px-22,ph-26);s.quadraticCurveTo(px-6,ph+2,px,ph+4);s.quadraticCurveTo(px+8,ph+2,px+24,ph-24);s.quadraticCurveTo(px+10,ph-18,px+2,ph-22);s.quadraticCurveTo(px-8,ph-16,px-22,ph-26);
+   const m=new THREE.Mesh(new THREE.ShapeGeometry(s),new THREE.MeshBasicMaterial({color:C('#cdbcc6'),fog:true}));m.position.z=-239.5;scene.add(m);}
+  ridge(-180,12,1,C('#222c48'),4.2);
+  ridge(-130,7,-1,C('#1b2a40'),7.7);
+
+  /* ocean */
+  const seg=mobile?150:240;
+  const wGeo=new THREE.PlaneGeometry(760,760,seg,seg);wGeo.rotateX(-Math.PI/2);
+  const water=new THREE.Mesh(wGeo,new THREE.ShaderMaterial({
+    side:THREE.DoubleSide,
+    uniforms:{uTime:timeU,uSun:{value:SUN},uSunCol:{value:C('#ffd8ad')},uDeep:{value:C('#0a2234')},uShallow:{value:C('#2b5b69')},
+      uSkyH:{value:C('#f2a283')},uSkyZ:{value:C('#3b3f66')},uFog:{value:scene.fog.color},uFogN:{value:30},uFogF:{value:360},uUnderCol:{value:fogBelow}},
+    vertexShader:`uniform float uTime;varying vec3 vW;varying vec3 vN;
+      float H(vec2 p){float t=uTime,h=0.;
+        h+=.55*sin(dot(p,vec2(.8,.6))*.18+t*.9);
+        h+=.35*sin(dot(p,vec2(-.4,.9))*.27+t*1.2);
+        h+=.18*sin(dot(p,vec2(.95,-.3))*.55+t*1.7);
+        h+=.07*sin(dot(p,vec2(-.6,-.8))*.95+t*2.2);
+        return h;}
+      void main(){vec4 w=modelMatrix*vec4(position,1.);float h=H(w.xz);float e=.2;
+        float hx=H(w.xz+vec2(e,0.)),hz=H(w.xz+vec2(0.,e));
+        vN=normalize(vec3(h-hx,e,h-hz));w.y+=h;vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+    fragmentShader:`uniform vec3 uSun,uSunCol,uDeep,uShallow,uSkyH,uSkyZ,uFog,uUnderCol;uniform float uFogN,uFogF,uTime;
+      varying vec3 vW;varying vec3 vN;
+      void main(){vec3 n=vN;
+        n.x+=.07*sin(vW.x*1.3+uTime*2.1+vW.z*.3)+.045*sin(vW.z*2.7-uTime*2.9+vW.x*.7)+.02*sin(vW.x*6.1+vW.z*4.3+uTime*4.);
+        n.z+=.07*sin(vW.z*1.1-uTime*1.7+vW.x*.2)+.045*sin(vW.x*3.1+uTime*3.3+vW.z*.4)+.02*sin(vW.z*5.7-vW.x*3.9+uTime*3.6);
+        n=normalize(n);
+        vec3 V=normalize(cameraPosition-vW);float d=length(cameraPosition-vW);vec3 col;
+        if(gl_FrontFacing){
+          float fr=.03+.97*pow(1.-max(dot(n,V),0.),5.);
+          vec3 R=reflect(-V,n);R.y=abs(R.y);
+          vec3 sky=mix(uSkyH,uSkyZ,smoothstep(0.,.45,R.y));
+          vec3 base=mix(uDeep,uShallow,clamp(vW.y*.5+.45,0.,1.));
+          col=mix(base,sky,fr);
+          float sd=max(dot(R,uSun),0.);
+          col+=uSunCol*(pow(sd,420.)*7.+pow(sd,40.)*.35);
+        }else{
+          vec3 nn=-n;vec3 r=refract(-V,nn,1.33);
+          if(dot(r,r)<.001){col=uUnderCol*1.5+vec3(.0,.05,.06);}
+          else{col=mix(vec3(.18,.52,.58),uSkyH,.25)*(.7+.3*r.y);col+=uSunCol*pow(max(dot(normalize(r),uSun),0.),12.)*.9;}
+        }
+        gl_FragColor=vec4(mix(col,uFog,smoothstep(uFogN,uFogF,d)),1.);}`
+  }));
+  scene.add(water);
+
+  /* lights */
+  const hemi=new THREE.HemisphereLight(0xffd8c0,0x0b2a3a,.95);scene.add(hemi);
+  const sunL=new THREE.DirectionalLight(0xffc49a,1.3);sunL.position.copy(SUN).multiplyScalar(100);scene.add(sunL);
+  const rim=new THREE.DirectionalLight(0x8fd3c7,.5);rim.position.set(4,6,10);scene.add(rim);
+
+  /* salmon geometry */
+  function fishGeo(){
+    const s=new THREE.Shape();
+    s.moveTo(-2,0);s.bezierCurveTo(-1.6,.62,.6,.78,1.55,.16);s.lineTo(2.35,.62);s.lineTo(2.12,0);s.lineTo(2.35,-.62);s.lineTo(1.55,-.16);s.bezierCurveTo(.6,-.66,-1.6,-.55,-2,0);
+    const g=new THREE.ExtrudeGeometry(s,{depth:.18,bevelEnabled:true,bevelThickness:.2,bevelSize:.14,bevelSegments:5,curveSegments:22,steps:1});
+    g.center();
+    // dorsal fin
+    const pos=g.attributes.position,cols=[];const top=C('#1d4756'),mid=C('#b8c6ca'),bel=C('#f4f1ea'),blush=C('#e9a08a');
+    for(let i=0;i<pos.count;i++){const y=pos.getY(i),x=pos.getX(i);const k=clamp((y+.6)/1.25,0,1);
+      let c=k>.55?mid.clone().lerp(top,ss(.55,.9,k)):bel.clone().lerp(mid,ss(.1,.55,k));
+      c.lerp(blush,.18*Math.exp(-Math.pow((k-.48)/.08,2))*clamp(1-Math.abs(x)/2,0,1));
+      cols.push(c.r,c.g,c.b);}
+    g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
+    g.rotateY(Math.PI/2); // head -> +z
+    g.computeVertexNormals();
+    return g;
+  }
+  function fishMat(instanced){
+    const m=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.55,roughness:.28});
+    m.onBeforeCompile=sh=>{sh.uniforms.uTime=timeU;
+      sh.vertexShader=(instanced?'attribute float aPhase;\n':'')+'uniform float uTime;\n'+sh.vertexShader.replace('#include <begin_vertex>',
+      `#include <begin_vertex>
+       float ph=${instanced?'aPhase':'0.0'};
+       float k=smoothstep(1.0,-2.3,position.z);
+       transformed.x+=sin(position.z*1.7+uTime*${instanced?'7.0':'11.0'}+ph)*.26*k;`);};
+    return m;
+  }
+  const fGeo=fishGeo();
+
+  /* leaping salmon */
+  const leap=new THREE.Mesh(fGeo,fishMat(false));leap.scale.setScalar(.62);scene.add(leap);
+  const eye=new THREE.Mesh(new THREE.SphereGeometry(.09,12,8),new THREE.MeshBasicMaterial({color:0x081218}));eye.position.set(.2,.12,1.55);leap.add(eye);
+  const eye2=eye.clone();eye2.position.x=-.2;leap.add(eye2);
+
+  /* splash particles */
+  const SP=mobile?90:160;const spGeo=new THREE.BufferGeometry();const spPos=new Float32Array(SP*3);const spVel=new Float32Array(SP*3);const spLife=new Float32Array(SP);
+  spGeo.setAttribute('position',new THREE.BufferAttribute(spPos,3));
+  const spMat=new THREE.PointsMaterial({color:0xfff1e6,size:.13,transparent:true,opacity:0,depthWrite:false});
+  const splash=new THREE.Points(spGeo,spMat);scene.add(splash);let spT=10;
+  function burst(x,z,dir){for(let i=0;i<SP;i++){spPos[i*3]=x+(Math.random()-.5)*.6;spPos[i*3+1]=0;spPos[i*3+2]=z+(Math.random()-.5)*.6;
+    const a=Math.random()*Math.PI*2,r=Math.random()*2.2;spVel[i*3]=Math.cos(a)*r+dir*1.2;spVel[i*3+1]=2+Math.random()*4.5;spVel[i*3+2]=Math.sin(a)*r;}spT=0;}
+
+  /* underwater: school */
+  const N=mobile?42:80;
+  const school=new THREE.InstancedMesh(fGeo,fishMat(true),N);
+  const phase=new Float32Array(N);const fp=[];
+  for(let i=0;i<N;i++){phase[i]=Math.random()*6.28;fp.push({r:3.5+Math.random()*7,sp:(.18+Math.random()*.12)*(Math.random()<.85?1:-1),a:Math.random()*6.28,y:(Math.random()-.5)*6,yr:.4+Math.random()*1.4,s:.32+Math.random()*.22,ph:Math.random()*6.28});}
+  fGeo.setAttribute('aPhase',new THREE.InstancedBufferAttribute(phase,1));
+  school.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(school);
+  const SC=new THREE.Vector3(0,-13,-7);const dummy=new THREE.Object3D();const tmp=new THREE.Vector3();
+
+  /* god rays */
+  const rays=[];const rayMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,fog:false,
+    uniforms:{uA:{value:0},uTime:timeU},
+    vertexShader:`varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`uniform float uA,uTime;varying vec2 vU;void main(){float a=pow(vU.y,1.6)*sin(vU.x*3.1416)*uA;a*=.75+.25*sin(uTime*.8+vU.x*6.);gl_FragColor=vec4(vec3(.55,.9,.95)*a,a);}`});
+  for(let i=0;i<9;i++){const m=new THREE.Mesh(new THREE.PlaneGeometry(2+Math.random()*3,34),rayMat);m.position.set(-16+i*4+Math.random()*2,-17.5,-14+Math.random()*12);m.rotation.z=-.22+Math.random()*.06;m.rotation.y=Math.random()*.6-.3;m.userData.o=Math.random()*6;scene.add(m);rays.push(m);}
+
+  /* bubbles / marine snow */
+  const B=mobile?350:800;const bGeo=new THREE.BufferGeometry();const bPos=new Float32Array(B*3);const bSp=new Float32Array(B);
+  for(let i=0;i<B;i++){bPos[i*3]=(Math.random()-.5)*44;bPos[i*3+1]=-30+Math.random()*29;bPos[i*3+2]=-26+Math.random()*34;bSp[i]=.15+Math.random()*.7;}
+  bGeo.setAttribute('position',new THREE.BufferAttribute(bPos,3));
+  const bMat=new THREE.PointsMaterial({color:0xbfeaf2,size:.07,transparent:true,opacity:0,depthWrite:false,fog:true});
+  scene.add(new THREE.Points(bGeo,bMat));
+
+  /* seabed */
+  const sbG=new THREE.PlaneGeometry(200,200,80,80);sbG.rotateX(-Math.PI/2);
+  {const p=sbG.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,Math.sin(x*.15)*1.2+Math.cos(z*.12+x*.05)*1.4+Math.sin(x*.5+z*.4)*.3);}sbG.computeVertexNormals();}
+  const seabed=new THREE.Mesh(sbG,new THREE.MeshStandardMaterial({color:0x123a40,roughness:1}));seabed.position.y=-30;scene.add(seabed);
+
+  addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+
+  return {renderer,scene,camera,timeU,skyMat,sky,water,hemi,sunL,leap,school,fp,SC,dummy,tmp,rays,rayMat,bPos,bSp,bGeo,bMat,spPos,spVel,spGeo,spMat,burst,get spT(){return spT},set spT(v){spT=v},fogAbove,fogBelow,SP};
+}
+
+/* ---------------- loop ---------------- */
+const nav=$('#nav'),heroInner=$('#heroInner'),wl=$('#waterline'),depthVal=$('#depthVal'),depthDot=$('#depthDot');
+const dive=$('#dive'),species=$('#species'),ringEl=$('#ring'),spCards=$$('.sp'),spNum=$('#spNum'),spName=$('#spName'),mq=$('#mq');
+const spNames=['King Salmon','Silver Salmon','Chum Salmon','Lingcod & Flounder'];
+let sy=scrollY,lastSy=sy,vel=0,mqX=0,smx=0,smy=0;const clock=new THREE_clock();
+function THREE_clock(){let t0=performance.now(),last=t0;return{get(){const n=performance.now();const dt=Math.min((n-last)/1000,.05);last=n;return{t:(n-t0)/1000,dt};}};}
+let leapState={t0:1.2,dir:1,x0:-7,z:-9,s1:false,s2:false};
+
+function tick(){
+  const {t,dt}=clock.get();
+  sy+= (scrollY-sy)*(reduce?1:.1);
+  vel=lerp(vel,scrollY-lastSy,.1);lastSy=scrollY;
+  const vh=innerHeight;
+
+  // cursor
+  rx+=(mx-rx)*.16;ry+=(my-ry)*.16;
+  cur.style.transform=`translate(${mx}px,${my}px)`;ring.style.transform=`translate(${rx}px,${ry}px)`;
+  smx=lerp(smx,nmx,.05);smy=lerp(smy,nmy,.05);
+
+  nav.classList.toggle('scrolled',scrollY>40);
+
+  // hero fade
+  const hp=clamp(sy/vh,0,1);
+  heroInner.style.opacity=1-hp*1.4;heroInner.style.transform=`translateY(${-hp*120}px) scale(${1-hp*.05})`;
+
+  // dive progress
+  const p=clamp(sy/(vh*1.55),0,1);const e=p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;
+  const dq=clamp((sy-dive.offsetTop)/(dive.offsetHeight-vh),0,1);
+  const lit=Math.floor(dq*1.25*swords.length);
+  swords.forEach((w,i)=>w.classList.toggle('on',i<lit));
+  const ft=Math.round(e*60);depthVal.textContent=ft+' ft';depthDot.style.top=(e*100)+'%';
+
+  // species ring
+  const spq=clamp((sy-species.offsetTop)/(species.offsetHeight-vh),0,1);
+  const rot=-spq*270;ringEl.style.setProperty('--rot',rot+'deg');
+  const idx=clamp(Math.round(spq*3),0,3);spNum.textContent='0'+(idx+1);spName.textContent=spNames[idx];
+  spCards.forEach((c,i)=>{const a=(i*90+rot)*Math.PI/180;const f=Math.cos(a);c.style.opacity=(.12+.88*Math.max(f,0)).toFixed(3);});
+
+  // marquee
+  mqX-= (1.2+Math.abs(vel)*.25);const half=mq.scrollWidth/2;if(-mqX>half)mqX+=half;
+  mq.style.transform=`translate3d(${mqX}px,0,0) skewX(${clamp(-vel*.25,-12,12)}deg)`;
+
+  if(gl){
+    const G=gl;G.timeU.value=t;
+    const camY=lerp(3.2,-9.2,e);
+    const extra=Math.max(0,sy-vh*1.55);
+    const orb=extra*.00035;const back=ss(0,vh*1.2,extra)*9;
+    G.camera.position.set(Math.sin(orb)*4+smx*1.1, camY-smy*.5, lerp(12,7,e)+Math.cos(orb)*1.2-1.2+back);
+    G.camera.lookAt(smx*1.5+Math.sin(orb)*-2, lerp(1.6,-13.5,e), lerp(-30,-8,e));
+    G.sky.position.copy(G.camera.position);
+
+    // under factor
+    const u=ss(.5,-.7,camY);
+    G.skyMat.uniforms.uUnder.value=u;
+    G.scene.fog.color.copy(G.fogAbove).lerp(G.fogBelow,u);
+    G.scene.fog.near=lerp(30,1.5,u);G.scene.fog.far=lerp(360,44,u);
+    G.water.material.uniforms.uFogN.value=G.scene.fog.near;G.water.material.uniforms.uFogF.value=G.scene.fog.far;
+    G.hemi.color.setRGB(lerp(1,.45,u),lerp(.85,.85,u),lerp(.75,.9,u));
+    G.hemi.intensity=lerp(.95,1.25,u);
+    G.rayMat.uniforms.uA.value=u*.13;G.bMat.opacity=u*.75;
+    wl.style.opacity=(Math.max(0,1-Math.abs(camY-.1)/1.3)*.9).toFixed(3);
+
+    // rays sway
+    G.rays.forEach(r=>{r.rotation.z=-.22+Math.sin(t*.3+r.userData.o)*.05;});
+
+    // bubbles
+    const bp=G.bPos;for(let i=0;i<G.bSp.length;i++){bp[i*3+1]+=G.bSp[i]*dt;bp[i*3]+=Math.sin(t+i)*.002;if(bp[i*3+1]>-.6)bp[i*3+1]=-30;}
+    G.bGeo.attributes.position.needsUpdate=true;
+
+    // school
+    if(u>.01){
+      for(let i=0;i<G.fp.length;i++){const f=G.fp[i];const a=f.a+t*f.sp;const a2=a+.02*Math.sign(f.sp);
+        const P=(A)=>G.tmp.set(Math.cos(A)*f.r, f.y+Math.sin(A*2+f.ph)*f.yr, Math.sin(A)*f.r*.55).add(G.SC);
+        const p1=P(a).clone();const p2=P(a2);
+        G.dummy.position.copy(p1);G.dummy.lookAt(p2);G.dummy.scale.setScalar(f.s);G.dummy.updateMatrix();G.school.setMatrixAt(i,G.dummy.matrix);}
+      G.school.instanceMatrix.needsUpdate=true;G.school.visible=true;
+    } else G.school.visible=false;
+
+    // leaping salmon (cycle)
+    const L=leapState,DUR=1.55,CYCLE=6.5;
+    let lt=(t-L.t0);
+    if(lt>CYCLE){L.t0=t;L.dir=Math.random()<.5?1:-1;L.x0=L.dir*-(4+Math.random()*3);L.z=-7-Math.random()*6;L.s1=L.s2=false;lt=0;}
+    if(lt>=0&&lt<=DUR){
+      const s=lt/DUR,span=8.5;
+      const x=L.x0+L.dir*span*s,y=-.6+3.6*4*s*(1-s);
+      const s2=Math.min(s+.01,1);const x2=L.x0+L.dir*span*s2,y2=-.6+3.6*4*s2*(1-s2);
+      G.leap.visible=true;G.leap.position.set(x,y,L.z);G.leap.lookAt(x2,y2+(s2>=1?-.05:0),L.z);G.leap.rotateZ(Math.sin(t*3)*.15);
+      if(!L.s1&&s>.04){L.s1=true;G.burst(x,L.z,L.dir);}
+      if(!L.s2&&s>.93){L.s2=true;G.burst(x,L.z,L.dir*.5);}
+    } else G.leap.visible=false;
+
+    // splash
+    G.spT+=dt;const sp=G.spPos,sv=G.spVel;
+    if(G.spT<1.6){for(let i=0;i<G.SP;i++){sv[i*3+1]-=9.8*dt;sp[i*3]+=sv[i*3]*dt;sp[i*3+1]+=sv[i*3+1]*dt;sp[i*3+2]+=sv[i*3+2]*dt;if(sp[i*3+1]<0){sp[i*3+1]=0;sv[i*3]*=.5;sv[i*3+2]*=.5;sv[i*3+1]=0;}}
+      G.spGeo.attributes.position.needsUpdate=true;G.spMat.opacity=Math.max(0,1-G.spT/1.4)*.9*(1-u);}
+    else G.spMat.opacity=0;
+
+    G.renderer.render(G.scene,G.camera);
+  }
+  requestAnimationFrame(tick);
+}
+
+/* ---------------- loader ---------------- */
+let prog=0;const lb=$('#loadbar'),lp=$('#loadpct');
+const li=setInterval(()=>{prog=Math.min(100,prog+Math.random()*18+6);lb.style.transform=`scaleX(${prog/100})`;lp.textContent=`PREPARING THE WATER — ${Math.round(prog)}%`;
+  if(prog>=100){clearInterval(li);setTimeout(()=>{$('#loader').classList.add('done');setTimeout(observeAll,500);},250);}},90);
+if(gl) gl.renderer.render(gl.scene,gl.camera);
+requestAnimationFrame(tick);
+
+// smooth anchor links
+$$('a[href^="#"]').forEach(a=>a.addEventListener('click',e=>{const id=a.getAttribute('href');if(id.length<2)return;const el=$(id);if(!el)return;e.preventDefault();
+  scrollTo({top:id==='#top'?0:el.offsetTop-(id==='#rates'||id==='#experiences'?40:0),behavior:'smooth'});}));
+})();
+</script>
+</body>
+</html>
